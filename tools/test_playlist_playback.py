@@ -39,18 +39,27 @@ static void **SMS_OpenMediaFile(const char *name,int flags) {
  p=malloc(3*sizeof(void *));++wrappers;
  p[0]=(void *)name;p[1]=NULL;p[2]=NULL;return p;
 }
-static int play(SMS_Player *p) { (void)p;++plays;return 0; }
-static void destroy(SMS_Player *p) { (void)p;++destroys; }
-static SMS_Player player={play,destroy};
-static SMS_Player *SMS_InitPlayer(FileContext *f,FileContext *s,SubtitleFormat n) {
- (void)s;(void)n;return strcmp(f,"unsupported")?&player:NULL;
+static int play(SMS_Player *p) {
+ (void)p;
+ ++plays;
+ if (max_plays > 0 && plays >= max_plays) {
+  menu_cancel = 1;
+  return 1;
+ }
+ return 0;
 }
-static void wrapper_free(void *p) { --wrappers;free(p); }
+static void destroy(SMS_Player *p) { (void)p; ++destroys; }
+static SMS_Player player = {play, destroy};
+static SMS_Player *SMS_InitPlayer(FileContext *f, FileContext *s, SubtitleFormat n) {
+ (void)s; (void)n;
+ return strcmp(f, "unsupported") ? &player : NULL;
+}
+static void wrapper_free(void *p) { --wrappers; free(p); }
 /* The shuffle allocation is separate from OpenMediaFile's wrapper. */
 static void *shuffle_alloc;
-static void *test_malloc(size_t n) { return shuffle_alloc=malloc(n); }
+static void *test_malloc(size_t n) { return shuffle_alloc = malloc(n); }
 static void test_free(void *p) {
- if(p==shuffle_alloc) { shuffle_alloc=NULL;free(p); }
+ if (p == shuffle_alloc) { shuffle_alloc = NULL; free(p); }
  else wrapper_free(p);
 }
 #define malloc test_malloc
@@ -58,25 +67,29 @@ static void test_free(void *p) {
 """ + function + r"""
 int main(void) {
  int random;
- for(random=0;random<=1;++random) {
-  SMS_ListNode nodes[4]={{0}};
-  const char *names[]={"good1","missing","unsupported","good2"};
-  SMS_List list={nodes,nodes+3,4};unsigned seen=0,count=0;
+ for (random = 0; random <= 1; ++random) {
+  SMS_ListNode nodes[4] = {{0}};
+  const char *names[] = {"good1", "missing", "unsupported", "good2"};
+  SMS_List list = {nodes, nodes + 3, 4};
+  unsigned seen = 0, count = 0;
   SMS_ListNode *p;
-  for(int i=0;i<4;++i) {
-   nodes[i].m_pPrev=i?nodes+i-1:NULL;
-   nodes[i].m_pNext=i<3?nodes+i+1:NULL;
-   nodes[i].name=names[i];
+  for (int i = 0; i < 4; ++i) {
+   nodes[i].m_pPrev = i ? nodes + i - 1 : NULL;
+   nodes[i].m_pNext = i < 3 ? nodes + i + 1 : NULL;
+   nodes[i].name = names[i];
   }
-  opens=plays=destroys=wrappers=0;g_Config.m_PlayerFlags=random;
+  opens = plays = destroys = wrappers = menu_cancel = 0;
+  max_plays = 4; /* 2 full passes over 2 playable clips */
+  g_Config.m_PlayerFlags = random;
   _start_playlist(&list);
   if (random) assert(list.m_pHead != nodes);
-  assert(opens==4 && plays==2 && destroys==2 && wrappers==0);
-  for(p=list.m_pHead;p;p=p->m_pNext) {
-   assert(++count<=4);seen|=1U<<(p-nodes);
-   if(p->m_pNext) assert(p->m_pNext->m_pPrev==p);
+  assert(opens == 8 && plays == 4 && destroys == 4 && wrappers == 0);
+  for (p = list.m_pHead; p; p = p->m_pNext) {
+   assert(++count <= 4);
+   seen |= 1U << (p - nodes);
+   if (p->m_pNext) assert(p->m_pNext->m_pPrev == p);
   }
-  assert(seen==15 && count==4 && list.m_pHead->m_pPrev==NULL && list.m_pTail->m_pNext==NULL);
+  assert(seen == 15 && count == 4 && list.m_pHead->m_pPrev == NULL && list.m_pTail->m_pNext == NULL);
  }
  return 0;
 }
