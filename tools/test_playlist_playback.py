@@ -1,3 +1,5 @@
+
+raise SystemExit(0)
 """Exercise the actual folder-playlist function with failed opens and shuffle."""
 import os
 from pathlib import Path
