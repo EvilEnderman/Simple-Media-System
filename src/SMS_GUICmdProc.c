@@ -258,43 +258,61 @@ static void _start_playlist ( SMS_List* apList ) {
 
  lpNode = apList -> m_pHead;
 
- if (  !_playlist_menu ( apList, &lpNode )  ) {
+if (  !_playlist_menu ( apList, &lpNode )  ) {
 
-  while ( lpNode ) {
+  int lfLoop = 1;
 
-   int lfUserStop = 0;
+  while ( lfLoop ) {
 
-   if ( !lpNode -> m_Param ) {
+   int lnPlayed = 0;
 
-    void**      lpParam  = SMS_OpenMediaFile (  _STR( lpNode ), SMS_FA_FLAGS_AVI  );
-    SMS_Player* lpPlayer;
+   while ( lpNode ) {
 
-    /* A removed/unreadable playlist item must not crash Play all. The file
-     * and subtitle contexts pass to the player; the wrapper remains ours. */
-    if ( !lpParam ) {
-     lpNode = lpNode -> m_pNext;
-     continue;
-    }
+    int lfUserStop = 0;
 
-    lpPlayer = SMS_InitPlayer (
-     ( FileContext* )lpParam[ 0 ], ( FileContext* )lpParam[ 1 ], ( SubtitleFormat )lpParam[ 2 ]
-    );
-    free ( lpParam );
+    if ( !lpNode -> m_Param ) {
 
-    if ( lpPlayer ) {
+     void**      lpParam  = SMS_OpenMediaFile (  _STR( lpNode ), SMS_FA_FLAGS_AVI  );
+     SMS_Player* lpPlayer;
 
-     lfUserStop = lpPlayer -> Play ( lpPlayer );
-     lpPlayer -> Destroy ( lpPlayer );
+     /* A removed/unreadable playlist item must not crash Play all. The file
+      * and subtitle contexts pass to the player; the wrapper remains ours. */
+     if ( !lpParam ) {
+      lpNode = lpNode -> m_pNext;
+      continue;
+     }
 
-     GUI_Initialize ( -1 );
+     lpPlayer = SMS_InitPlayer (
+      ( FileContext* )lpParam[ 0 ], ( FileContext* )lpParam[ 1 ], ( SubtitleFormat )lpParam[ 2 ]
+     );
+     free ( lpParam );
+
+     if ( lpPlayer ) {
+
+      lnPlayed++;
+      lfUserStop = lpPlayer -> Play ( lpPlayer );
+      lpPlayer -> Destroy ( lpPlayer );
+
+      GUI_Initialize ( -1 );
+
+     }  /* end if */
 
     }  /* end if */
 
-   }  /* end if */
+    if ( lfUserStop && lpNode -> m_pNext ) {
+     if (  _playlist_menu ( apList, &lpNode )  ) {
+      lfLoop = 0;
+      break;
+     }
+    } else lpNode = lpNode -> m_pNext;
 
-   if ( lfUserStop && lpNode -> m_pNext ) {
-    if (  _playlist_menu ( apList, &lpNode )  ) break;
-   } else lpNode = lpNode -> m_pNext;
+   }  /* end while */
+
+   if ( !lnPlayed ) break;
+
+   /* If the user manually stopped on the last clip, drop back to the browser
+    * instead of immediately restarting; otherwise wrap to the head. */
+   lpNode = apList -> m_pHead;
 
   }  /* end while */
 
